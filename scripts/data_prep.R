@@ -52,3 +52,30 @@ table(clinical_data$OS_STATUS, useNA = "ifany")
 dim(expression_data)
 dim(cna_data)
 dim(clinical_data)
+#Check duplicates
+#Expression sample identifiers
+sum(duplicated(colnames(expression_data)))
+#CNA sample identifiers
+sum(duplicated(colnames(cna_data)))
+#Clinical patient identifiers
+sum(duplicated(clinical_data$PATIENT_ID))
+#Missing value inspection
+#Missing values in expression data
+sum(is.na(expression_data))
+#Missing values in CNA data
+sum(is.na(cna_data))
+#Missing values in clinical data
+sum(is.na(clinical_data))
+#Missing values in ERBB2
+sum(is.na(erbb2_cna))
+#Missing survival status
+sum(is.na(clinical_data$OS_STATUS))
+#Missing survival duration
+sum(is.na(clinical_data$OS_MONTHS))
+
+#Duplicate gene symbols in expression data
+sum(duplicated(expression_data$Hugo_Symbol))
+#Duplicate Entrez IDs in expression data
+sum(duplicated(expression_data$Entrez_Gene_Id))
+#identify the duplicated genes
+expression_data[duplicated(Entrez_Gene_Id),.(Hugo_Symbol, Entrez_Gene_Id)]   
