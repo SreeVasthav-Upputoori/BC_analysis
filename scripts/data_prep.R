@@ -89,3 +89,15 @@ duplicate_genes
 
 # Inspect expression measurements for duplicated FGF13 entries
 expression_data[Entrez_Gene_Id == 2258, 1:8]
+
+# Store distinct duplicated Entrez IDs
+ambiguous_gene_ids <- unique(duplicate_genes$Entrez_Gene_Id)
+# Check the number of affected gene IDs
+length(ambiguous_gene_ids)
+# Exclude ambiguous gene entries
+expression_clean <- expression_data[!(Entrez_Gene_Id %in% ambiguous_gene_ids),]
+
+# Check dimensions after filtering
+dim(expression_clean)
+# Verify that no duplicate Entrez IDs remain
+sum(duplicated(expression_clean$Entrez_Gene_Id))
