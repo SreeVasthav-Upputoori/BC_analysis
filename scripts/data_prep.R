@@ -79,3 +79,13 @@ sum(duplicated(expression_data$Hugo_Symbol))
 sum(duplicated(expression_data$Entrez_Gene_Id))
 #identify the duplicated genes
 expression_data[duplicated(Entrez_Gene_Id),.(Hugo_Symbol, Entrez_Gene_Id)]   
+
+#retrieve all duplicate gene entries
+expression_data[duplicated(Entrez_Gene_Id),.(Hugo_Symbol, Entrez_Gene_Id)]
+# Identify all rows associated with duplicated Entrez IDs
+duplicate_genes <- expression_data[Entrez_Gene_Id %in% Entrez_Gene_Id[duplicated(Entrez_Gene_Id)],.(Hugo_Symbol, Entrez_Gene_Id)]
+# Display all duplicated gene entries
+duplicate_genes
+
+# Inspect expression measurements for duplicated FGF13 entries
+expression_data[Entrez_Gene_Id == 2258, 1:8]
