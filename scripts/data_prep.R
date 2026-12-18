@@ -116,3 +116,42 @@ table(substr(shared_samples, 14, 15))
 #Patient ID = first 12 characters; check for patients with 2+ samples
 patient_ids <- substr(shared_samples, 1, 12)
 sum(duplicated(patient_ids))
+
+#ERBB2 CNA values for the 1068 shared samples only
+erbb2_values <- unlist(erbb2_cna[, shared_samples, with = FALSE])
+#Build the sample metadata table
+metadata <- data.frame(
+  sample_id  = shared_samples,
+  patient_id = patient_ids,
+  erbb2_cna  = unname(erbb2_values),
+  group      = ifelse(erbb2_values > 0, "Amplified", "Non_amplified")
+)
+table(metadata$erbb2_cna)
+table(metadata$group)
+
+#Keep gene ID columns + shared samples, in the metadata's order
+expression_shared <- expression_clean[, c("Hugo_Symbol", "Entrez_Gene_Id", metadata$sample_id), with = FALSE]
+dim(expression_shared)
+#Must be TRUE: sample order matches metadata exactly
+identical(colnames(expression_shared)[-c(1, 2)], metadata$sample_id)
+
+
+#Numeric matrix of expression values only
+expr_matrix <- as.matrix(expression_shared[, metadata$sample_id, with = FALSE])
+#Use Entrez ID as row names (unique; many Hugo symbols are blank)
+rownames(expr_matrix) <- as.character(expression_shared$Entrez_Gene_Id)
+# Keep a gene lookup table for later (symbols for tables and plots)
+gene_info <- data.frame(
+  entrez = as.character(expression_shared$Entrez_Gene_Id),
+  symbol = expression_shared$Hugo_Symbol
+)
+dim(expr_matrix)
+range(expr_matrix)                       # any negatives?
+mean(expr_matrix == round(expr_matrix))  # fraction of whole-number values
+summary(colSums(expr_matrix))            # total expression per sample
+
+
+
+
+
+
