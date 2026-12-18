@@ -101,3 +101,18 @@ expression_clean <- expression_data[!(Entrez_Gene_Id %in% ambiguous_gene_ids),]
 dim(expression_clean)
 # Verify that no duplicate Entrez IDs remain
 sum(duplicated(expression_clean$Entrez_Gene_Id))
+
+#Match samples between expression and CNA
+# Sample IDs = all column names except the 2 gene ID columns
+expression_samples <- colnames(expression_clean)[-c(1, 2)]
+cna_samples        <- colnames(cna_data)[-c(1, 2)]
+#Samples present in BOTH files
+shared_samples <- intersect(expression_samples, cna_samples)
+length(shared_samples)
+#Expression samples with no CNA data
+setdiff(expression_samples, cna_samples)
+#Sample type code (characters 14-15 of the ID): 01 = primary tumour
+table(substr(shared_samples, 14, 15))
+#Patient ID = first 12 characters; check for patients with 2+ samples
+patient_ids <- substr(shared_samples, 1, 12)
+sum(duplicated(patient_ids))
