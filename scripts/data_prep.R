@@ -143,13 +143,38 @@ rownames(expr_matrix) <- as.character(expression_shared$Entrez_Gene_Id)
 # Keep a gene lookup table for later (symbols for tables and plots)
 gene_info <- data.frame(
   entrez = as.character(expression_shared$Entrez_Gene_Id),
-  symbol = expression_shared$Hugo_Symbol
-)
+  symbol = expression_shared$Hugo_Symbol)
 dim(expr_matrix)
 range(expr_matrix)                       # any negatives?
 mean(expr_matrix == round(expr_matrix))  # fraction of whole-number values
 summary(colSums(expr_matrix))            # total expression per sample
 
+#filter, build the DESeq2 object, run it
+library(DESeq2)
+#Round to integers (documented approximation)
+counts_matrix <- round(expr_matrix)
+mode(counts_matrix) <- "integer"
+#Metadata: row names must match the matrix columns; set the reference group
+rownames(metadata) <- metadata$sample_id
+metadata$group <- factor(metadata$group, levels = c("Non_amplified", "Amplified"))
+#Keep genes with >= 10 in at least 30 samples
+keep <- rowSums(counts_matrix >= 10) >= 30
+sum(keep)
+counts_filtered <- counts_matrix[keep, ]
+#Build the DESeq2 object: design ~ group tests Amplified vs Non_amplified
+dds <- DESeqDataSetFromMatrix(countData = counts_filtered,
+                              colData   = metadata,
+                              design    = ~ group)
+
+#Fit the model (can take several minutes with 1,068 samples)
+dds <- DESeq(dds)
+#Extract results: log2 fold change = Amplified relative to Non_amplified
+res <- results(dds, contrast = c("group", "Amplified", "Non_amplified"))
+summary(res)
+
+dir.create("results", showWarnings = FALSE)
+saveRDS(dds, "results/dds.rds")
+saveRDS(res, "results/res.rds")
 
 
 
