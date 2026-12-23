@@ -2,3 +2,8 @@
 .Rhistory
 .RData
 .Ruserdata
+
+# Raw data and large intermediate objects (recreated by the scripts)
+data/
+results/*.rds
+Rplots.pdf
