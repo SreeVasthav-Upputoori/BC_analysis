@@ -388,3 +388,73 @@ dim(x)
 any(is.na(x))
 identical(rownames(x), surv_ok$sample_id)
 head(y)
+
+set.seed(123)   # makes the CV folds reproducible
+cvfit <- cv.glmnet(x, y,
+                   family       = "cox",
+                   alpha        = 1,        # 1 = LASSO
+                   nfolds       = 10,
+                   type.measure = "C")      # concordance index
+
+# Cross-validation curve
+png("figures/lasso_cv_curve.png", width = 2000, height = 1500, res = 300)
+plot(cvfit)
+dev.off()
+plot(cvfit)
+# Two standard lambda choices
+cvfit$lambda.min
+cvfit$lambda.1se
+# Number of genes selected at each
+sum(as.matrix(coef(cvfit, s = "lambda.min")) != 0)
+sum(as.matrix(coef(cvfit, s = "lambda.1se")) != 0)
+# Best cross-validated C-index
+max(cvfit$cvm)
+
+#list the selected genes
+get_sig <- function(s) {
+  cf <- as.matrix(coef(cvfit, s = s))
+  cf <- cf[cf[, 1] != 0, , drop = FALSE]
+  data.frame(entrez = rownames(cf),
+             symbol = gene_info$symbol[match(rownames(cf), gene_info$entrez)],
+             coef   = cf[, 1],
+             HR     = exp(cf[, 1]),
+             row.names = NULL)
+}
+
+sig_1se <- get_sig("lambda.1se")
+sig_min <- get_sig("lambda.min")
+
+sig_1se[order(-abs(sig_1se$coef)), ]
+head(sig_min[order(-abs(sig_min$coef)), ], 15)
+# C-index at lambda.1se
+cvfit$cvm[cvfit$lambda == cvfit$lambda.1se]
+
+write.csv(sig_1se, "results/lasso_genes_1se.csv", row.names = FALSE)
+write.csv(sig_min, "results/lasso_genes_min.csv", row.names = FALSE)
+saveRDS(cvfit, "results/cvfit.rds")
+
+#risk score, Kaplan-Meier curve and C-index
+# install.packages("survminer")   # only if not already installed
+library(survminer)
+# Risk score = linear predictor from the 5-gene model
+surv_ok$risk <- as.numeric(predict(cvfit, newx = x, s = "lambda.1se", type = "link"))
+surv_ok$risk_group <- factor(ifelse(surv_ok$risk > median(surv_ok$risk), "High", "Low"),
+                             levels = c("Low", "High"))
+
+table(surv_ok$risk_group)
+# Log-rank test and hazard ratio
+survdiff(Surv(time, event) ~ risk_group, data = surv_ok)
+summary(coxph(Surv(time, event) ~ risk_group, data = surv_ok))
+# Apparent (training) C-index
+concordance(Surv(time, event) ~ risk, data = surv_ok, reverse = TRUE)$concordance
+# Kaplan-Meier plot
+fit <- survfit(Surv(time, event) ~ risk_group, data = surv_ok)
+p_km <- ggsurvplot(fit, data = surv_ok, pval = TRUE, risk.table = TRUE,
+                   xlab = "Time (months)", ylab = "Overall survival probability",
+                   legend.title = "Risk group", legend.labs = c("Low", "High"))
+p_km
+png("figures/km_lasso_1se.png", width = 2400, height = 2000, res = 300)
+print(p_km)
+dev.off()
+
+
