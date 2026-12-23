@@ -140,27 +140,3 @@ These choices go beyond the assignment text and are documented here so the resul
 | METABRIC survival (high vs low risk) | HR 1.26 (95% CI 1.12 to 1.41), log-rank p = 0.0001; C-index 0.551 (1,979 patients, 1,143 events) |
 
 The up-regulated genes, dominated by the 17q12 amplicon (ERBB2, GRB7, STARD3 and neighbours), replicate strongly (95% same direction). Down-regulated genes replicate more weakly (82%). The survival signature shows a statistically significant but modest association in both cohorts.
-
----
-
-## 9. Limitations
-
-- Low-level copy-number gains are counted as amplified, so the amplified group is heterogeneous.
-- TCGA RSEM data are not raw counts, so DESeq2 p-values are approximate.
-- The survival signature is exploratory: the model was not adjusted for age, stage or subtype, its discrimination is weak (C-index 0.55 in METABRIC), and METABRIC overall survival includes deaths from any cause.
-- Differences between platforms (RNA-seq and microarray) compress METABRIC fold changes, so the validation compares direction and rank, not magnitude.
-- KEGG enrichment queries the live KEGG database, so rerunning it later may give slightly different pathway results.
-
----
-
-## 10. References
-
-- Curtis, C. et al. (2012) 'The genomic and transcriptomic architecture of 2,000 breast tumours reveals novel subgroups', *Nature*, 486, pp. 346-352.
-- Pereira, B. et al. (2016) 'The somatic mutation profiles of 2,433 breast cancers refine their genomic and transcriptomic landscapes', *Nature Communications*, 7, 11479.
-- Hoadley, K.A. et al. (2018) 'Cell-of-origin patterns dominate the molecular classification of 10,000 tumors from 33 types of cancer', *Cell*, 173(2), pp. 291-304.
-- Cerami, E. et al. (2012) 'The cBio Cancer Genomics Portal: an open platform for exploring multidimensional cancer genomics data', *Cancer Discovery*, 2(5), pp. 401-404.
-- Love, M.I., Huber, W. and Anders, S. (2014) 'Moderated estimation of fold change and dispersion for RNA-seq data with DESeq2', *Genome Biology*, 15, 550.
-- Yu, G. et al. (2012) 'clusterProfiler: an R package for comparing biological themes among gene clusters', *OMICS*, 16(5), pp. 284-287.
-- Friedman, J., Hastie, T. and Tibshirani, R. (2010) 'Regularization paths for generalized linear models via coordinate descent', *Journal of Statistical Software*, 33(1), pp. 1-22.
-- Simon, N. et al. (2011) 'Regularization paths for Cox's proportional hazards model via coordinate descent', *Journal of Statistical Software*, 39(5), pp. 1-13.
-- cBioPortal for Cancer Genomics: https://www.cbioportal.org
