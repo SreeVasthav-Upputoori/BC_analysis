@@ -176,7 +176,215 @@ dir.create("results", showWarnings = FALSE)
 saveRDS(dds, "results/dds.rds")
 saveRDS(res, "results/res.rds")
 
+sig <- subset(as.data.frame(res), padj < 0.05 & abs(log2FoldChange) >= 1)
+sig <- sig[order(sig$padj), ]
+nrow(sig)
+table(ifelse(sig$log2FoldChange > 0, "Up", "Down"))
+head(sig, 20)
+write.csv(sig, "results/DEGs_filtered.csv")
 
+# adjust the path if yours differs
+deg <- read.csv("results/DEGs_filtered.csv", row.names = 1)
+deg$entrez    <- rownames(deg)
+deg$symbol    <- gene_info$symbol[match(deg$entrez, gene_info$entrez)]
+deg$direction <- ifelse(deg$log2FoldChange > 0, "Up", "Down")
 
+table(deg$direction)
+# Top 10 by absolute fold change (assignment definition)
+top10 <- deg[order(abs(deg$log2FoldChange), decreasing = TRUE), ][1:10, ]
+top10[, c("entrez", "symbol", "baseMean", "log2FoldChange", "padj")]
+# Same, restricted to reasonably expressed genes (baseMean >= 10)
+top10_expressed <- deg[deg$baseMean >= 10, ]
+top10_expressed <- top10_expressed[order(abs(top10_expressed$log2FoldChange), decreasing = TRUE), ][1:10, ]
+top10_expressed[, c("entrez", "symbol", "baseMean", "log2FoldChange", "padj")]
 
+BiocManager::install("org.Hs.eg.db", update = FALSE, ask = FALSE)
+BiocManager::install("clusterProfiler", update = FALSE, ask = FALSE)
+BiocManager::install("KEGGREST", update = FALSE, ask = FALSE)
+library(org.Hs.eg.db)
+library(KEGGREST)
+BiocManager::install("clusterProfiler", update = FALSE, ask = FALSE)
+library(clusterProfiler)
+BiocManager::install("GO.db", update = FALSE, ask = FALSE)
+library(GO.db)
+library(clusterProfiler)
 
+#GO biological process enrichment
+library(org.Hs.eg.db)
+deg_ids  <- deg$entrez                 # the 485 DEGs (Entrez IDs)
+universe <- rownames(counts_filtered)  # all genes tested in DESeq2
+ego <- enrichGO(gene          = deg_ids,
+                universe      = universe,
+                OrgDb         = org.Hs.eg.db,
+                keyType       = "ENTREZID",
+                ont           = "BP",
+                pAdjustMethod = "BH",
+                pvalueCutoff  = 0.05,
+                qvalueCutoff  = 0.05,
+                readable      = TRUE)
+nrow(as.data.frame(ego))
+head(as.data.frame(ego)[, c("Description", "GeneRatio", "p.adjust", "Count")], 10)
+
+#enrich up-regulated and down-regulated genes separately
+up_ids   <- deg$entrez[deg$direction == "Up"]
+down_ids <- deg$entrez[deg$direction == "Down"]
+ego_up <- enrichGO(gene = up_ids, universe = universe, OrgDb = org.Hs.eg.db,
+                   keyType = "ENTREZID", ont = "BP", pAdjustMethod = "BH",
+                   pvalueCutoff = 0.05, qvalueCutoff = 0.05, readable = TRUE)
+ego_down <- enrichGO(gene = down_ids, universe = universe, OrgDb = org.Hs.eg.db,
+                     keyType = "ENTREZID", ont = "BP", pAdjustMethod = "BH",
+                     pvalueCutoff = 0.05, qvalueCutoff = 0.05, readable = TRUE)
+nrow(as.data.frame(ego))
+nrow(as.data.frame(ego_up))
+nrow(as.data.frame(ego_down))
+head(as.data.frame(ego_up)[, c("Description", "GeneRatio", "p.adjust", "Count")], 10)
+head(as.data.frame(ego_down)[, c("Description", "GeneRatio", "p.adjust", "Count")], 10)
+
+#KEGG pathway enrichment
+ekegg <- enrichKEGG(gene          = deg_ids,
+                    universe      = universe,
+                    organism      = "hsa",
+                    pAdjustMethod = "BH",
+                    pvalueCutoff  = 0.05)
+ekegg <- setReadable(ekegg, OrgDb = org.Hs.eg.db, keyType = "ENTREZID")
+nrow(as.data.frame(ekegg))
+head(as.data.frame(ekegg)[, c("Description", "GeneRatio", "p.adjust", "Count")], 10)
+
+#Save enrichment tables and plots
+library(ggplot2)
+dir.create("figures", showWarnings = FALSE)
+dir.create("results", showWarnings = FALSE)
+write.csv(as.data.frame(ego),      "results/GO_BP_all_DEGs.csv",  row.names = FALSE)
+write.csv(as.data.frame(ego_up),   "results/GO_BP_up_DEGs.csv",   row.names = FALSE)
+write.csv(as.data.frame(ego_down), "results/GO_BP_down_DEGs.csv", row.names = FALSE)
+write.csv(as.data.frame(ekegg),    "results/KEGG_all_DEGs.csv",   row.names = FALSE)
+
+p_go <- dotplot(ego, showCategory = 15, title = "GO biological process (all DEGs)")
+p_go
+ggsave("figures/GO_BP_dotplot.png", p_go, width = 8, height = 6, dpi = 300)
+
+p_kegg <- dotplot(ekegg, showCategory = 6, title = "KEGG pathways (all DEGs)")
+p_kegg
+ggsave("figures/KEGG_dotplot.png", p_kegg, width = 8, height = 4, dpi = 300)
+
+p_go <- dotplot(ego, showCategory = 12, label_format = 35,
+                title = "GO biological process (all DEGs)")
+p_go
+ggsave("figures/GO_BP_dotplot.png", p_go, width = 9, height = 8, dpi = 300)
+
+#variance-stabilising transformation
+library(DESeq2)
+
+vsd <- vst(dds, blind = TRUE)
+vst_matrix <- assay(vsd)
+
+saveRDS(vsd, "results/vsd.rds")
+
+dim(vst_matrix)
+range(vst_matrix)
+vst_matrix[1:3, 1:3]
+
+#PCA
+library(ggplot2)
+# prcomp expects samples as rows, so transpose with t()
+pca <- prcomp(t(vst_matrix))
+
+var_explained <- round(100 * pca$sdev^2 / sum(pca$sdev^2), 1)
+var_explained[1:5]
+
+pca_df <- data.frame(PC1   = pca$x[, 1],
+                     PC2   = pca$x[, 2],
+                     group = metadata$group)
+
+p_pca <- ggplot(pca_df, aes(x = PC1, y = PC2, colour = group)) +
+  geom_point(alpha = 0.6) +
+  labs(x = paste0("PC1 (", var_explained[1], "%)"),
+       y = paste0("PC2 (", var_explained[2], "%)"),
+       colour = "ERBB2 status") +
+  theme_bw()
+
+p_pca
+ggsave("figures/pca_plot.png", p_pca, width = 7, height = 5, dpi = 300)
+
+#Heatmap
+library(pheatmap)
+
+# Top 50 DEGs by adjusted p-value
+top_genes <- deg[order(deg$padj), ][1:50, ]
+
+heat_matrix <- vst_matrix[top_genes$entrez, ]
+gene_labels <- ifelse(is.na(top_genes$symbol) | top_genes$symbol == "",
+                      top_genes$entrez, top_genes$symbol)
+rownames(heat_matrix) <- make.unique(gene_labels)
+# Column annotation: ERBB2 group and PAM50 subtype from the clinical file
+subtype <- clinical_data$SUBTYPE[match(metadata$patient_id, clinical_data$PATIENT_ID)]
+annotation_col <- data.frame(ERBB2   = metadata$group,
+                             Subtype = subtype,
+                             row.names = metadata$sample_id)
+
+# Clip the colour scale to z-scores between -3 and +3, blue-white-red
+heat_breaks <- seq(-3, 3, length.out = 101)
+heat_colors <- colorRampPalette(c("navy", "white", "firebrick3"))(100)
+
+# Label missing subtype explicitly
+subtype[is.na(subtype) | subtype == ""] <- "Unknown"
+annotation_col <- data.frame(ERBB2   = metadata$group,
+                             Subtype = subtype,
+                             row.names = metadata$sample_id)
+p_heat <- pheatmap(heat_matrix,
+                   scale             = "row",
+                   color             = heat_colors,
+                   breaks            = heat_breaks,
+                   show_colnames     = FALSE,
+                   annotation_col    = annotation_col,
+                   clustering_method = "ward.D2",
+                   fontsize_row      = 7,
+                   main              = "Top 50 DEGs (VST, row z-score)")
+
+png("figures/heatmap_top50.png", width = 3000, height = 2400, res = 300)
+grid::grid.newpage()
+grid::grid.draw(p_heat$gtable)
+dev.off()
+
+#build the survival table
+# Pull survival info for each sample via its patient ID
+idx <- match(metadata$patient_id, clinical_data$PATIENT_ID)
+
+surv_data <- data.frame(
+  sample_id  = metadata$sample_id,
+  patient_id = metadata$patient_id,
+  time       = as.numeric(clinical_data$OS_MONTHS[idx]),
+  status     = clinical_data$OS_STATUS[idx]
+)
+
+# "1:DECEASED" -> 1 (event), "0:LIVING" -> 0 (censored)
+surv_data$event <- ifelse(substr(surv_data$status, 1, 1) == "1", 1, 0)
+
+# Checks
+nrow(surv_data)
+table(surv_data$event)
+summary(surv_data$time)
+sum(is.na(surv_data$time))
+sum(surv_data$time <= 0, na.rm = TRUE)
+
+# Inspect the 13 first
+surv_data[surv_data$time <= 0, c("patient_id", "time", "event")]
+# Keep only positive follow-up times
+surv_ok <- surv_data[surv_data$time > 0, ]
+nrow(surv_ok)
+table(surv_ok$event)
+
+library(glmnet)
+library(survival)
+# DEGs present in the VST matrix (should be all 485)
+deg_ids <- deg$entrez[deg$entrez %in% rownames(vst_matrix)]
+length(deg_ids)
+# Predictors: patients x genes (columns named by Entrez ID, mapped to symbols later)
+x <- t(vst_matrix[deg_ids, surv_ok$sample_id])
+# Response: survival time + event status
+y <- Surv(surv_ok$time, surv_ok$event)
+# Checks
+dim(x)
+any(is.na(x))
+identical(rownames(x), surv_ok$sample_id)
+head(y)
